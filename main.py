@@ -1,43 +1,24 @@
-"""Project: Tournament Manager
-Students: <שם 1>, <שם 2>
-Run: python main.py   (keep tournament.py in the same folder)
-Environment: <Google Colab / Visual Studio Code>, Python 3
-"""
+# Project: Tournament Manager
+# Students: אורי נגאוקר, ליאור זינגר
+# Run: open in Google Colab and run the code cell
+# Environment: <Colab / VS Code>, standard Python only
+
+# ================= Tournament logic =================
 
 from tournament import (
     add_team,
+    calculate_standings,
     create_final,
     create_groups,
     create_semifinals,
-    display_standings,
     generate_group_matches,
-    get_group_standings,
     get_locked_stages,
     get_match_winner,
+    rank_standings,
     record_result,
-    simulate_result,
-    tests_run,
 )
 
-
-def display_menu(teams):
-    """Print the main menu. Receives: team list. Returns: None."""
-    print("\n============================================")
-    print("         TOURNAMENT MANAGER")
-    print("============================================")
-    print("Teams registered: " + str(len(teams)) + "/8")
-    print("--------------------------------------------")
-    print("1. Add team")
-    print("2. Create groups and matches")
-    print("3. Display group matches")
-    print("4. Record / edit result")
-    print("5. Display group standings")
-    print("6. Simulate result (What If)")
-    print("7. Create semi-finals")
-    print("8. Create final")
-    print("9. Display knockout stage / champion")
-    print("0. Exit")
-    print("--------------------------------------------")
+from test import run_tests
 
 
 def read_int(prompt):
@@ -51,8 +32,30 @@ def read_int(prompt):
             try:
                 return int(value)
             except ValueError:
+                # int() may reject an extremely long number.
                 pass
         print("Error: Enter a non-negative integer. Try again.")
+
+
+def read_match(matches, locked_stages):
+    """Ask for an unlocked match ID. Returns: match row, or None on cancel."""
+    while True:
+        match_id = read_int("Enter match ID: ")
+        if match_id is None:
+            return None
+
+        selected_match = None
+        for match in matches:
+            if match[0] == match_id:
+                selected_match = match
+                break
+
+        if selected_match is None:
+            print("Error: Match ID does not exist. Try again.")
+        elif selected_match[1] in locked_stages:
+            print("Error: This stage is locked. Choose another match or enter M.")
+        else:
+            return selected_match
 
 
 def display_matches(matches):
@@ -78,299 +81,222 @@ def display_matches(matches):
     print("Matches played: " + str(played) + "/" + str(len(matches)))
 
 
-def read_match(matches, locked_stages):
-    """Ask for an unlocked match ID. Returns: match row, or None on cancel."""
-    while True:
-        match_id = read_int("Enter match ID: ")
-        if match_id is None:
-            return None
-
-        selected_match = None
-        for match in matches:
-            if match[0] == match_id:
-                selected_match = match
-                break
-
-        if selected_match is None:
-            print("Error: Match ID does not exist. Try again.")
-        elif selected_match[1] in locked_stages:
-            print("Error: This stage is locked. Choose another match or enter M.")
-        else:
-            return selected_match
-
-
-def read_score(match):
-    """Ask for both scores. Returns: [goals_1, goals_2], or None on cancel."""
-    goals_1 = read_int("Enter goals for " + match[2] + ": ")
-    if goals_1 is None:
-        return None
-
-    goals_2 = read_int("Enter goals for " + match[3] + ": ")
-    if goals_2 is None:
-        return None
-
-    return [goals_1, goals_2]
-
-
-def get_group_matches(matches):
-    """Receives: match list. Returns: only the group-stage matches."""
-    return [match for match in matches if match[1] in ("A", "B")]
-
-
-def handle_add_team(teams):
-    """Read a team name and register it. Modifies: teams."""
-    if len(teams) == 8:
-        print("Registration closed: 8 teams already registered.")
-        return
-
-    print("Enter M to return to the main menu.")
-    while True:
-        team_name = input("Enter team name: ").strip()
-        if team_name.upper() == "M":
-            print("Operation cancelled.")
-            return
-
-        if add_team(teams, team_name):
-            print("Team added: " + team_name)
-            print("Registered: " + str(len(teams)) + "/8")
-            return
-        if not team_name:
-            print("Error: Team name cannot be empty. Try again.")
-        else:
-            print("Error: Team already exists. Try another name.")
-
-
-def handle_create_groups(teams, groups, matches):
-    """Create groups and matches once. Modifies: groups, matches."""
-    if groups or matches:
-        print("Error: Groups and matches have already been created.")
-        return
-    if len(teams) != 8:
-        print("Error: Exactly 8 teams must be registered first.")
-        return
-
-    new_groups = create_groups(teams)
-    new_matches = generate_group_matches(new_groups)
-    if not new_groups or len(new_matches) != 12:
-        print("Error: Could not create groups and all 12 group matches.")
-        return
-
-    groups.extend(new_groups)
-    matches.extend(new_matches)
-    print("\nGroups and matches created successfully.")
-    print("Group A: " + ", ".join(groups[0]))
-    print("Group B: " + ", ".join(groups[1]))
-    print("Group matches created: " + str(len(matches)))
-
-
-def handle_display_group_matches(matches):
-    """Show the group-stage matches. Modifies: nothing."""
-    group_matches = get_group_matches(matches)
-    if not group_matches:
-        print("Error: Create groups and matches first.")
-        return
-    display_matches(group_matches)
-
-
-def handle_record_result(matches):
-    """Read a result and save it. Modifies: the chosen match."""
-    if not matches:
-        print("Error: Create groups and matches first.")
-        return
-
-    display_matches(matches)
-    print("Enter M to return to the main menu.")
-    selected_match = read_match(matches, get_locked_stages(matches))
-    if selected_match is None:
-        return
-
-    score = read_score(selected_match)
-    if score is None:
-        return
-
-    goals_1, goals_2 = score
-    penalty_winner = None
-    if selected_match[1] in ("SF", "F") and goals_1 == goals_2:
-        print("Knockout draw: Select the penalty winner.")
-        print("1. " + selected_match[2])
-        print("2. " + selected_match[3])
-
-        while True:
-            penalty_choice = read_int("Penalty winner (1 or 2): ")
-            if penalty_choice is None:
-                return
-            if penalty_choice == 1:
-                penalty_winner = selected_match[2]
-                break
-            if penalty_choice == 2:
-                penalty_winner = selected_match[3]
-                break
-            print("Error: Choose 1 or 2. Try again.")
-
-    if not record_result(matches, selected_match[0], goals_1, goals_2,
-                         penalty_winner):
-        print("Error: Result could not be saved. No result changed.")
-        return
-
-    print(
-        "Result saved: " + selected_match[2] + " " + str(goals_1)
-        + " - " + str(goals_2) + " " + selected_match[3]
-    )
-    if penalty_winner is not None:
-        print("Penalty winner: " + penalty_winner)
-    if selected_match[1] == "F":
-        winner = get_match_winner(selected_match)
-        if winner is not None:
-            print("CHAMPION: " + winner)
-
-
-def handle_display_standings(groups, matches):
-    """Show both group tables. Modifies: nothing."""
-    if not groups:
-        print("Error: Create groups and matches first.")
-        return
-
-    for group_index, group in enumerate(groups):
-        print("\nGROUP " + chr(ord("A") + group_index) + " STANDINGS")
-        display_standings(get_group_standings(group, matches))
-
-
-def handle_simulate_result(groups, matches):
-    """Show a What-If table without saving anything."""
-    group_matches = get_group_matches(matches)
-    if not group_matches:
-        print("Error: Create groups and matches first.")
-        return
-    if any(match[1] in ("SF", "F") for match in matches):
-        print("Error: Simulation is unavailable after the semi-finals are created.")
-        return
-
-    display_matches(group_matches)
-    print("Enter M to return to the main menu.")
-    selected_match = read_match(group_matches, [])
-    if selected_match is None:
-        return
-    score = read_score(selected_match)
-    if score is None:
-        return
-
-    group_index = 0 if selected_match[1] == "A" else 1
-    original = get_group_standings(groups[group_index], group_matches)
-    hypothetical = simulate_result(group_matches, groups, selected_match[0],
-                                   score[0], score[1])
-    if hypothetical is None:
-        print("Error: Could not simulate this result.")
-        return
-
-    print("\nORIGINAL STANDINGS - Group " + selected_match[1])
-    display_standings(original)
-    print("\nHYPOTHETICAL STANDINGS - Group " + selected_match[1])
-    display_standings(hypothetical[group_index])
-    print("Original tournament unchanged.")
-
-
-def handle_create_semifinals(groups, matches):
-    """Create the semi-finals. Modifies: matches."""
-    if not groups:
-        print("Error: Create groups and matches first.")
-        return
-    if any(match[1] in ("SF", "F") for match in matches):
-        print("Error: Semi-finals have already been created.")
-        return
-
-    semifinals = create_semifinals(matches, groups)
-    if not semifinals:
-        print("Error: Finish all group matches before creating semi-finals.")
-        return
-
-    matches.extend(semifinals)
-    print("Semi-finals created.")
-    display_matches(semifinals)
-
-
-def handle_create_final(matches):
-    """Create the final. Modifies: matches."""
-    semifinals = [match for match in matches if match[1] == "SF"]
-    if not semifinals:
-        print("Error: Create semi-finals first.")
-        return
-    if any(match[1] == "F" for match in matches):
-        print("Error: The final has already been created.")
-        return
-
-    final = create_final(semifinals)
-    if not final:
-        print("Error: Finish both semi-finals before creating the final.")
-        return
-
-    matches.extend(final)
-    print("Final created.")
-    display_matches(final)
-
-
-def handle_display_knockout(matches):
-    """Show knockout matches and the champion. Modifies: nothing."""
-    knockout = [match for match in matches if match[1] in ("SF", "F")]
-    if not knockout:
-        print("Error: No knockout matches have been created.")
-        return
-
-    display_matches(knockout)
-    finals = [match for match in knockout if match[1] == "F"]
-    if finals:
-        winner = get_match_winner(finals[0])
-        if winner is not None:
-            print("CHAMPION: " + winner)
-
-
-def handle_exit():
-    """Print the closing message."""
-    print("Tournament Manager closed.")
-
-
-def handle_choice(choice, teams, groups, matches):
-    """Run one menu option. Returns: False to exit, otherwise True.
-    Modifies: teams, groups or matches, depending on the option.
+def display_standings(standings):
+    """Receives a ranked standings table. Prints it and returns None.
+    Does not modify the standings or their order.
     """
-    if choice == "0":
-        handle_exit()
-        return False
-    elif choice == "1":
-        handle_add_team(teams)
-    elif choice == "2":
-        handle_create_groups(teams, groups, matches)
-    elif choice == "3":
-        handle_display_group_matches(matches)
-    elif choice == "4":
-        handle_record_result(matches)
-    elif choice == "5":
-        handle_display_standings(groups, matches)
-    elif choice == "6":
-        handle_simulate_result(groups, matches)
-    elif choice == "7":
-        handle_create_semifinals(groups, matches)
-    elif choice == "8":
-        handle_create_final(matches)
-    elif choice == "9":
-        handle_display_knockout(matches)
-    else:
-        print("Error: Choose a listed option.")
-    return True
+    team_width = len("Team")
+    for row in standings:
+        if len(row[0]) > team_width:
+            team_width = len(row[0])
+
+    # Standings row: [team, P, W, D, L, GF, GA, GD, Pts]
+    header = "Pos".rjust(3) + "  " + "Team".ljust(team_width)
+    for column in ["P", "W", "D", "L", "GF", "GA", "GD", "Pts"]:
+        header += " " + column.rjust(4)
+    print(header)
+    print("-" * len(header))
+
+    for index in range(len(standings)):
+        row = standings[index]
+        line = str(index + 1).rjust(3) + "  " + row[0].ljust(team_width)
+        for value in row[1:]:
+            line += " " + str(value).rjust(4)
+        print(line)
 
 
 def main():
-    """Run the tests, then the menu loop."""
-    tests_run()
+    """
+    Receives no arguments. Runs the tests and tournament menu until Exit.
+    Returns None. Maintains the local teams, groups and matches lists.
+    """
+    run_tests()
     print("All tests passed.")
     teams = []
     groups = []
     matches = []
-    while True:
-        display_menu(teams)
-        choice = input("Choose an option: ").strip()
-        if not handle_choice(choice, teams, groups, matches):
-            break
 
+    while True:
+        print("\n============================================")
+        print("         TOURNAMENT MANAGER")
+        print("============================================")
+        print("Teams registered: " + str(len(teams)) + "/8")
+        print("--------------------------------------------")
+        print("MAIN MENU")
+        print("--------------------------------------------")
+        print("1. Add team")
+        print("2. Create groups and matches")
+        print("3. Display group matches")
+        print("4. Record / edit result")
+        print("5. Display group standings")
+        print("6. Create semi-finals")
+        print("7. Create final")
+        print("8. Display knockout stage / champion")
+        print("0. Exit")
+        print("--------------------------------------------")
+
+        choice = input("Choose an option: ").strip()
+        group_matches = []
+        semifinals = []
+        finals = []
+        for match in matches:
+            if match[1] in ["A", "B"]:
+                group_matches.append(match)
+            elif match[1] == "SF":
+                semifinals.append(match)
+            elif match[1] == "F":
+                finals.append(match)
+
+        # 1. Register teams.
+        if choice == "1":
+            if len(teams) == 8:
+                print("Registration closed: 8 teams already registered.")
+                continue
+            print("Enter M to return to the main menu.")
+            while True:
+                team_name = input("Enter team name: ").strip()
+                if team_name.upper() == "M":
+                    print("Operation cancelled.")
+                    break
+                if add_team(teams, team_name):
+                    print("Team added: " + team_name)
+                    print("Registered: " + str(len(teams)) + "/8")
+                    break
+                elif team_name == "":
+                    print("Error: Team name cannot be empty. Try again.")
+                else:
+                    print("Error: Team already exists. Try another name.")
+
+        # 2. Create groups and their matches.
+        elif choice == "2":
+            if groups or matches:
+                print("Error: Groups and matches have already been created.")
+            elif len(teams) != 8:
+                print("Error: Exactly 8 teams must be registered first.")
+            else:
+                new_groups = create_groups(teams)
+                new_matches = generate_group_matches(new_groups)
+                if not new_groups or len(new_matches) != 12:
+                    print("Error: Could not create groups and all 12 group matches.")
+                else:
+                    groups = new_groups
+                    matches = new_matches
+                    print("Groups and matches created successfully.")
+                    print("Group A: " + ", ".join(groups[0]))
+                    print("Group B: " + ", ".join(groups[1]))
+                    print("Group matches created: " + str(len(matches)))
+
+        # 3. Show the group fixtures and scores.
+        elif choice == "3":
+            if not group_matches:
+                print("Error: Create groups and matches first.")
+            else:
+                display_matches(group_matches)
+
+        # 4. Enter or edit a match result.
+        elif choice == "4":
+            if not matches:
+                print("Error: Create groups and matches first.")
+                continue
+            display_matches(matches)
+            print("Enter M to return to the main menu.")
+            match = read_match(matches, get_locked_stages(matches))
+            if match is None:
+                continue
+            goals_1 = read_int("Enter goals for " + match[2] + ": ")
+            if goals_1 is None:
+                continue
+            goals_2 = read_int("Enter goals for " + match[3] + ": ")
+            if goals_2 is None:
+                continue
+
+            penalty_winner = None
+            if match[1] in ["SF", "F"] and goals_1 == goals_2:
+                print("Knockout draw: Select the penalty winner.")
+                print("1. " + match[2])
+                print("2. " + match[3])
+                while True:
+                    penalty_choice = read_int("Penalty winner (1 or 2): ")
+                    if penalty_choice is None:
+                        break
+                    if penalty_choice == 1 or penalty_choice == 2:
+                        penalty_winner = match[penalty_choice + 1]
+                        break
+                    print("Error: Choose 1 or 2. Try again.")
+                if penalty_winner is None:
+                    continue
+
+            if record_result(matches, match[0], goals_1, goals_2, penalty_winner):
+                print("Result saved: " + match[2] + " " + str(goals_1)
+                      + " - " + str(goals_2) + " " + match[3])
+                if penalty_winner is not None:
+                    print("Penalty winner: " + penalty_winner)
+                if match[1] == "F":
+                    winner = get_match_winner(match)
+                    if winner is not None:
+                        print("CHAMPION: " + winner)
+            else:
+                print("Error: Result could not be saved. No result changed.")
+
+        # 5. Display the official standings.
+        elif choice == "5":
+            if not groups:
+                print("Error: Create groups and matches first.")
+            else:
+                stages = ["A", "B"]
+                for index in range(2):
+                    print("\nGROUP " + stages[index] + " STANDINGS")
+                    standings = calculate_standings(groups[index], group_matches)
+                    display_standings(rank_standings(standings))
+
+        # 6. Create the two semi-finals from the ranked groups.
+        elif choice == "6":
+            if not groups:
+                print("Error: Create groups and matches first.")
+            elif semifinals or finals:
+                print("Error: Semi-finals have already been created.")
+            else:
+                ranked_a = rank_standings(calculate_standings(groups[0], group_matches))
+                ranked_b = rank_standings(calculate_standings(groups[1], group_matches))
+                new_semifinals = create_semifinals(group_matches, ranked_a, ranked_b)
+                if not new_semifinals:
+                    print("Error: Finish all group matches before creating semi-finals.")
+                else:
+                    matches.extend(new_semifinals)
+                    print("Semi-finals created.")
+                    display_matches(new_semifinals)
+
+        # 7. Create the final from the semi-final winners.
+        elif choice == "7":
+            if not semifinals:
+                print("Error: Create semi-finals first.")
+            elif finals:
+                print("Error: The final has already been created.")
+            else:
+                new_final = create_final(semifinals)
+                if not new_final:
+                    print("Error: Finish both semi-finals before creating the final.")
+                else:
+                    matches.extend(new_final)
+                    print("Final created.")
+                    display_matches(new_final)
+
+        # 8. Show knockout results and champion.
+        elif choice == "8":
+            if not semifinals and not finals:
+                print("Error: No knockout matches have been created.")
+            else:
+                display_matches(semifinals + finals)
+                if finals:
+                    winner = get_match_winner(finals[0])
+                    if winner is not None:
+                        print("CHAMPION: " + winner)
+
+        elif choice == "0":
+            print("Tournament Manager closed.")
+            break
+        else:
+            print("Error: Choose a listed option.")
 
 if __name__ == "__main__":
     main()
